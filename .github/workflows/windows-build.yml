@@ -1,0 +1,65 @@
+name: Windows Build
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Checkout pjproject 2.18
+        shell: bash
+        run: |
+          git clone --depth 1 --branch 2.18 https://github.com/pjsip/pjproject.git pjsip
+          # config_site.h 被 pjproject 的 .gitignore 排除，必须自己建；不开这一行视频功能会被关掉
+          echo '#define PJMEDIA_HAS_VIDEO 1' > pjsip/pjlib/include/pj/config_site.h
+
+      - name: Install Qt 6 (MSVC 2022 64-bit)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: 'win64_msvc2022_64'
+          cache: true
+
+      - name: Build pjproject + pjsuaqt
+        shell: cmd
+        env:
+          QT_DIR: ${{ env.QT_ROOT_DIR }}
+        run: pjsua-qt\build-windows.bat
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist, release | Out-Null
+          Copy-Item pjsua-qt\build\Release\* dist\ -Recurse -Force
+          Copy-Item packaging\windows\run-demo.bat dist\
+          Copy-Item packaging\windows\README.txt dist\
+          Compress-Archive -Path dist\* -DestinationPath release\pjsua-qt-windows-x64.zip -Force
+          Get-ChildItem dist | Select-Object Name, Length
+          Get-Item release\pjsua-qt-windows-x64.zip | Select-Object Name, Length
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view v1.0 >/dev/null 2>&1 || \
+            gh release create v1.0 \
+              --title "Windows 免安装版 v1.0" \
+              --notes "PJSIP-Qt 语音客户端（PJSIP 2.18 + Qt 6.8.3，MSVC 2022 x64）。解压后双击 run-demo.bat，无需安装 Qt / Visual Studio。"
+          gh release upload v1.0 release/pjsua-qt-windows-x64.zip --clobber
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pjsua-qt-windows-x64
+          path: release/pjsua-qt-windows-x64.zip

@@ -1,0 +1,7 @@
+build/
+dist/
+release/
+pjsip/
+pjsip-build/
+pjsip-install/
+.DS_Store
