@@ -35,7 +35,7 @@ jobs:
         env:
           QT_DIR: ${{ env.QT_ROOT_DIR }}
         run: |
-          call "%~dp0pjsua-qt\build-windows.bat" > "%GITHUB_WORKSPACE%\build.log" 2>&1
+          call "%GITHUB_WORKSPACE%\pjsua-qt\build-windows.bat" > "%GITHUB_WORKSPACE%\build.log" 2>&1
           set RC=%ERRORLEVEL%
           type "%GITHUB_WORKSPACE%\build.log"
           exit /b %RC%
