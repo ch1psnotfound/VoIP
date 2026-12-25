@@ -30,6 +30,15 @@ jobs:
           arch: 'win64_msvc2022_64'
           cache: true
 
+      - name: Show toolchain
+        shell: cmd
+        run: |
+          cmake --version
+          if exist "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe" (
+            "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe" -all -products * -property displayName
+          )
+          echo QT_ROOT_DIR=%QT_ROOT_DIR%
+
       - name: Build pjproject + pjsuaqt
         shell: cmd
         env:

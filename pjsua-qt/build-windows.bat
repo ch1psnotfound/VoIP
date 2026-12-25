@@ -27,8 +27,10 @@ set "PJ_BUILD=%~dp0..\pjsip-build"
 set "PJ_INSTALL=%~dp0..\pjsip-install"
 
 echo.
+cmake --version
 echo ===== [1/3] 编译并安装 pjproject 2.18（静态库，首次约 3-8 分钟）=====
-cmake -S "%PJ_SRC%" -B "%PJ_BUILD%" -G "Visual Studio 17 2022" -A x64 ^
+rem 不指定 -G/-A：CMake 在 Windows 上默认选本机最新装的 Visual Studio 生成器（VS 2019/2022/2026 都能用）
+cmake -S "%PJ_SRC%" -B "%PJ_BUILD%" ^
       -DCMAKE_INSTALL_PREFIX="%PJ_INSTALL%" ^
       -DPJ_BUILD_APPS=OFF -DPJ_BUILD_PJSUA2=ON -DPJMEDIA_WITH_FFMPEG=OFF
 if errorlevel 1 goto :fail
@@ -39,7 +41,7 @@ if errorlevel 1 goto :fail
 
 echo.
 echo ===== [2/3] 编译 pjsuaqt =====
-cmake -S "%~dp0." -B "%~dp0build" -G "Visual Studio 17 2022" -A x64 ^
+cmake -S "%~dp0." -B "%~dp0build" ^
       -DCMAKE_PREFIX_PATH="%QT_DIR%" ^
       -DPJ_DIR="%PJ_INSTALL%\lib\cmake\Pj"
 if errorlevel 1 goto :fail

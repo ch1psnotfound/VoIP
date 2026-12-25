@@ -38,7 +38,7 @@ pjsua-qt-windows/
 
 | 软件 | 要求 | 备注 |
 |---|---|---|
-| Visual Studio 2022 | 勾选「使用 C++ 的桌面开发」 | 用 Build Tools 也可以；生成器固定为 `Visual Studio 17 2022` |
+| Visual Studio（2019/2022/2026 均可） | 勾选「使用 C++ 的桌面开发」 | 用 Build Tools 也可以；不写死生成器，CMake 自动选最新装的 VS |
 | CMake | **≥ 3.28** | pjproject 2.18 的 CMake 最低要求；VS 2022 自带的版本够（更新过的话），或单独装并加入 PATH |
 | Qt 6 | `MSVC 2022 64-bit` 套件（如 `C:\Qt\6.8.0\msvc2022_64`） | 只需 Qt Base（Widgets），不需要其他模块 |
 | OpenSSL / FFmpeg / SDL2 / libvpx | **都不需要** | 没装 OpenSSL 就不启用 TLS；没装 libvpx/SDL2 就没有视频编解码与视频渲染，语音不受影响 |
@@ -57,14 +57,14 @@ pjsua-qt-windows/
 
 ```bat
 :: 1) pjproject
-cmake -S pjsip -B pjsip-build -G "Visual Studio 17 2022" -A x64 ^
+cmake -S pjsip -B pjsip-build ^
       -DCMAKE_INSTALL_PREFIX=pjsip-install ^
       -DPJ_BUILD_APPS=OFF -DPJ_BUILD_PJSUA2=ON -DPJMEDIA_WITH_FFMPEG=OFF
 cmake --build pjsip-build --config Release --parallel
 cmake --install pjsip-build --config Release
 
 :: 2) 应用
-cmake -S pjsua-qt -B pjsua-qt\build -G "Visual Studio 17 2022" -A x64 ^
+cmake -S pjsua-qt -B pjsua-qt\build ^
       -DCMAKE_PREFIX_PATH=C:\Qt\6.8.0\msvc2022_64 ^
       -DPJ_DIR=%CD%\pjsip-install\lib\cmake\Pj
 cmake --build pjsua-qt\build --config Release --parallel
@@ -111,7 +111,7 @@ Windows 上 pjproject 的视频采集用 DirectShow（编译期自动启用，Wi
 
 ```bat
 vcpkg install libvpx:x64-windows sdl2:x64-windows
-cmake -S pjsip -B pjsip-build -G "Visual Studio 17 2022" -A x64 ^
+cmake -S pjsip -B pjsip-build ^
       -DCMAKE_TOOLCHAIN_FILE=<vcpkg根目录>\scripts\buildsystems\vcpkg.cmake ^
       -DCMAKE_INSTALL_PREFIX=pjsip-install -DPJ_BUILD_APPS=OFF -DPJ_BUILD_PJSUA2=ON -DPJMEDIA_WITH_FFMPEG=OFF
 :: 然后照第 3 步重编 pjsuaqt（不用加 toolchain，PjConfig 里记了依赖路径）
