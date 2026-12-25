@@ -51,6 +51,18 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Publish build log to ci-log branch (on failure)
+        if: failure()
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp build.log build-ci.log 2>/dev/null || echo "(no build.log)" > build-ci.log
+          git checkout -B ci-log
+          git add -f build-ci.log
+          git commit -q -m "ci: build log (run $GITHUB_RUN_ID)" || true
+          git push -f origin ci-log
+
       - name: Package
         shell: pwsh
         run: |
