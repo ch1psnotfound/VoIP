@@ -34,7 +34,22 @@ jobs:
         shell: cmd
         env:
           QT_DIR: ${{ env.QT_ROOT_DIR }}
-        run: pjsua-qt\build-windows.bat
+        run: |
+          call "%~dp0pjsua-qt\build-windows.bat" > "%GITHUB_WORKSPACE%\build.log" 2>&1
+          set RC=%ERRORLEVEL%
+          type "%GITHUB_WORKSPACE%\build.log"
+          exit /b %RC%
+
+      - name: Build log (always)
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo '### build.log (tail 150)'
+            echo '```'
+            tail -n 150 build.log 2>/dev/null || echo '(no build.log)'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Package
         shell: pwsh
