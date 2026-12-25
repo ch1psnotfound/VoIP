@@ -36,12 +36,28 @@ private:
     SipEngine &owner_;
 };
 
+// NAT 穿透配置（命令行/默认值传入）。
+struct NatOptions {
+    bool ice = false;              // 启用 ICE（pjsua2 AccountNatConfig.iceEnabled）
+    std::string stunServer;        // 形如 host:port，用于 NAT 探测与 srflx 候选
+    std::string turnServer;        // 形如 host:port，TURN 中继服务器（UDP）
+    std::string turnUser;
+    std::string turnPass;
+    int iceMaxHostCands = -1;      // -1=库默认；0=不产生 host 候选（强制走 relay，用于演示中继）
+};
+
 // 引擎封装：初始化 pjsua2、创建 UDP 传输、建立账号、发起/接听/挂断呼叫。
 // 除 onEvent 外，所有公开方法都应在 GUI 线程调用。
 class SipEngine {
 public:
     SipEngine() = default;
     ~SipEngine();
+
+    // 启动前设置 NAT 穿透参数
+    void setNatOptions(const NatOptions &n) { nat_ = n; }
+    const NatOptions &natOptions() const { return nat_; }
+    // 当前通话的 ICE 链路描述（"relay ↔ relay (已连通)" 之类），未启用/无通话返回空串
+    std::string iceInfo();
 
     // 启动：libCreate -> libInit -> 建立 UDP 传输 -> libStart -> 创建账号
     // videoCapDev: 视频采集设备号，-1 表示用默认采集设备（摄像头）
@@ -89,6 +105,7 @@ private:
     bool started_ = false;
 
     int captureDev_ = -1;                     // 采集设备号（-1=默认）
+    NatOptions nat_;                          // NAT 穿透参数
     std::unique_ptr<pj::VideoPreview> preview_;   // 本地预览
     std::atomic<int> remoteWinId_{-1};        // 对端视频窗口 id
     std::atomic<bool> remoteVisible_{true};   // 是否显示对端画面

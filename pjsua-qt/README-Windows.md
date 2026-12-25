@@ -96,9 +96,41 @@ C:\Qt\6.8.0\msvc2022_64\bin\windeployqt.exe --release pjsua-qt\build\Release\pjs
 | `--null-audio` | 使用空音频设备（无声卡或自动化测试） |
 | `--video` `--video-dev <id>` `--preview` | 视频呼叫 / 采集设备号（3 为彩条源）/ 本地预览 |
 | `--pos x,y` | 主窗口左上角坐标 |
+| `--ice` | 启用 ICE 媒体传输（NAT 穿透） |
+| `--stun <host:port>` | STUN 服务器（NAT 探测与 srflx 候选） |
+| `--turn <host:port>` `--turn-user` `--turn-pass` | TURN 中继服务器（UDP）及凭据，需配合 `--ice` |
+| `--ice-max-host-cands <n>` | ICE host 候选上限；`0` 表示不生成 host 候选（强制中继演示） |
 
 程序启动时除图形界面外另有一个控制台窗口，输出 PJSIP 原始日志（`pjsua_core.c … TX/RX`）；
 界面日志区为同一状态机的精简显示。
+
+## 4.1 NAT 穿透（ICE / TURN）
+
+媒体面的 NAT 穿透通过 pjsua2 的 ICE / TURN 配置实现：
+
+- `UaConfig.stunServer`：STUN 服务器（获取 `srflx` 候选）；
+- `AccountNatConfig.iceEnabled` / `iceMaxHostCands` / `turnEnabled` / `turnServer` / `turnUserName` / `turnPassword`；
+- 界面新增「NAT 穿透（ICE / STUN / TURN）」分组：左侧显示配置，右侧显示实际选中的候选对（如 `relay ↔ relay (已连通)`）。
+
+以 pjproject 自带的 TURN 服务器 `pjturn-srv` 为例（realm `pjsip.org`，账号 `100/100`，UDP/TCP 34780）：
+
+```bat
+:: 一台可达主机上运行 TURN 服务器（Windows 可从源码构建 pjnath 的 pjturn-srv，Linux/macOS 直接运行 pjturn-srv）
+:: 两端客户端（示例：被叫 192.168.1.12:5061，主叫 192.168.1.11:5060，TURN 在 192.168.1.10）
+pjsuaqt.exe -a -p 5061 -i sip:peer@192.168.1.12 --auto-answer ^
+    --ice --turn 192.168.1.10:34780 --turn-user 100 --turn-pass 100 --ice-max-host-cands 0
+pjsuaqt.exe -a -p 5060 -i sip:me@192.168.1.11 ^
+    --ice --turn 192.168.1.10:34780 --turn-user 100 --turn-pass 100 --ice-max-host-cands 0 ^
+    --call sip:peer@192.168.1.12:5061
+```
+
+预期现象：两端日志出现 `NAT 配置：ICE 启用，TURN …，不发 host 候选（强制中继）`，SDP 中出现 `a=candidate:… typ relay`，通话后界面右侧显示 `链路：relay ↔ relay (已连通)`；抓包可见 STUN Allocate / ChannelData 与经中继端口转发的 RTP。
+
+注意：
+
+1. `--ice-max-host-cands 0` 仅用于配合 TURN 强制中继；只开 STUN 时不要禁用 host 候选（pjnath 的 `srflx` 需要 host 基候选，否则回落 488）。
+2. TURN 只中继媒体流；SIP 信令仍为直连 UDP，两端需互相可达（同网段，或端口映射/VPN）。
+3. 免安装包内的 `run-nat.bat <TURN_IP> <本地端口> <本机SIP地址> [附加参数…]` 已带好上述参数。
 
 ## 5. 视频（可选）
 

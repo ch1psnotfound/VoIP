@@ -21,7 +21,25 @@ Windows 免安装包由 CI 构建，无需安装 Qt 或 Visual Studio：
 - SIP 信令：INVITE、100 Trying、180 Ringing、200 OK、ACK、BYE、603 Decline；
 - 媒体传输：Speex/16000（PT=96，ptime=20 ms），RTP/RTCP；关闭 VAD，便于观察序号与时间戳；
 - 视频：VP8（PT=102），支持彩条测试源与本地预览；
+- NAT 穿透：ICE / STUN / TURN（`--ice`、`--stun`、`--turn` 等），界面实时显示选中的候选对；TURN 中继实测见报告 3.8；
 - 命令行参数：`pjsuaqt --help`。
+
+### NAT 穿透（ICE / TURN 中继）
+
+以 pjproject 自带的 TURN 服务器为例（UDP/TCP 34780，账号 100/100）：
+
+```bash
+# 1) 在可达主机上启动 TURN 服务器（pjnath 已随 pjproject 构建）
+tail -f /dev/null | ./pjsip/pjnath/bin/pjturn-srv-aarch64-apple-darwin27.0.0
+# 2) 两端客户端启用 ICE 并强制中继（--ice-max-host-cands 0 表示不生成 host 候选）
+pjsuaqt -a -p 5061 -i sip:peer@192.168.1.12 --null-audio --auto-answer --ice \
+        --turn 192.168.1.10:34780 --turn-user 100 --turn-pass 100 --ice-max-host-cands 0
+pjsuaqt -a -p 5060 -i sip:me@192.168.1.11 --null-audio --ice \
+        --turn 192.168.1.10:34780 --turn-user 100 --turn-pass 100 --ice-max-host-cands 0 \
+        --call sip:peer@192.168.1.12:5061
+```
+
+说明：TURN 只中继媒体（RTP/RTCP）；SIP 信令仍为直连 UDP，两端需互相可达（同一局域网，或先做端口映射/VPN）。
 
 ## 构建
 

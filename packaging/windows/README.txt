@@ -16,7 +16,13 @@
   - 主叫挂断后两侧变为 DISCONNECTED，被叫收到 BYE 并回复 200 OK
   - 被叫拒接时主叫收到 603 Decline
 
-二、说明
+二、NAT 穿透（ICE / TURN）
+- 若需演示内网穿透，用 run-nat.bat 启动并指向 TURN 服务器（IP:34780，账号 100/100）：
+  run-nat.bat 192.168.1.10 5060 sip:me@192.168.1.11
+- 界面「NAT 穿透」一栏右侧会显示链路，如 relay ↔ relay (已连通)。
+- TURN 只中继媒体，SIP 信令仍为直连 UDP，两端需互相可达（同网段或端口映射/VPN）。
+
+三、说明
 - 程序启动时另附控制台窗口，输出 PJSIP 原始日志。
 - 语音编码为 Speex/16000（PT=96），ptime 20 ms。
 - 本包仅含语音功能；视频需 libvpx 与 SDL2，请按仓库说明自行构建。

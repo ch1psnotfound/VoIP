@@ -25,6 +25,13 @@ int main(int argc, char **argv) {
     QCommandLineOption hangupAfterOpt("hangup-after", "接通后自动挂断的毫秒数（测试用）", "ms", "0");
     QCommandLineOption autoRejectOpt("auto-reject", "收到来电自动拒接（测试用，产生 603）");
     QCommandLineOption posOpt("pos", "主窗口左上角坐标 x,y（测试用，避免双实例窗口重叠）", "x,y");
+    QCommandLineOption iceOpt("ice", "启用 ICE 媒体传输（NAT 穿透）");
+    QCommandLineOption stunOpt("stun", "STUN 服务器 host:port（NAT 探测与 srflx 候选）", "host:port");
+    QCommandLineOption turnOpt("turn", "TURN 中继服务器 host:port（UDP）", "host:port");
+    QCommandLineOption turnUserOpt("turn-user", "TURN 用户名（默认 100）", "user", "100");
+    QCommandLineOption turnPassOpt("turn-pass", "TURN 密码（默认 100）", "pass", "100");
+    QCommandLineOption hostCandsOpt("ice-max-host-cands",
+                                    "ICE 主机候选上限；0 = 不产生 host 候选（强制中继演示）", "n");
     parser.addOption(portOpt);
     parser.addOption(idOpt);
     parser.addOption(autoStartOpt);
@@ -38,6 +45,12 @@ int main(int argc, char **argv) {
     parser.addOption(hangupAfterOpt);
     parser.addOption(autoRejectOpt);
     parser.addOption(posOpt);
+    parser.addOption(iceOpt);
+    parser.addOption(stunOpt);
+    parser.addOption(turnOpt);
+    parser.addOption(turnUserOpt);
+    parser.addOption(turnPassOpt);
+    parser.addOption(hostCandsOpt);
     parser.process(app);
 
     bool ok = false;
@@ -61,6 +74,18 @@ int main(int argc, char **argv) {
         if (vok) videoDev = v;
     }
 
+    NatOptions nat;
+    nat.ice = parser.isSet(iceOpt);
+    nat.stunServer = parser.value(stunOpt).toStdString();
+    nat.turnServer = parser.value(turnOpt).toStdString();
+    nat.turnUser = parser.value(turnUserOpt).toStdString();
+    nat.turnPass = parser.value(turnPassOpt).toStdString();
+    if (parser.isSet(hostCandsOpt)) {
+        bool hok = false;
+        int n = parser.value(hostCandsOpt).toInt(&hok);
+        if (hok && n >= 0) nat.iceMaxHostCands = n;
+    }
+
     MainWindow w(port, parser.value(idOpt),
                  parser.isSet(autoStartOpt),
                  parser.value(callOpt),
@@ -72,7 +97,7 @@ int main(int argc, char **argv) {
                  answerDelay,
                  parser.isSet(autoRejectOpt),
                  hangupAfter,
-                 posX, posY);
+                 posX, posY, nat);
     w.show();
     return app.exec();
 }

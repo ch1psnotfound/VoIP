@@ -7,6 +7,7 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QCheckBox>
+#include <QTimer>
 
 #include <string>
 
@@ -21,6 +22,7 @@ public:
                         bool autoPreview = false,
                         int answerDelayMs = 0, bool autoReject = false,
                         int hangupAfterMs = 0, int posX = -1, int posY = -1,
+                        const NatOptions &nat = NatOptions(),
                         QWidget *parent = nullptr);
     ~MainWindow() override;
 
@@ -52,6 +54,8 @@ private:
     QLabel *incomingLabel_ = nullptr;
     QLabel *stateLabel_ = nullptr;
     QLabel *videoLabel_ = nullptr;
+    QLabel *natLabel_ = nullptr;
+    QLabel *iceLabel_ = nullptr;
     QPlainTextEdit *logView_ = nullptr;
 
     // 视频相关控件

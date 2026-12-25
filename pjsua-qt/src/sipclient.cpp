@@ -1,5 +1,6 @@
 #include "sipclient.h"
 
+#include <pjmedia/transport_ice.h>
 #include <sstream>
 
 namespace {
@@ -14,6 +15,29 @@ const char *stateName(pjsip_inv_state s) {
     case PJSIP_INV_STATE_CONFIRMED:    return "CONFIRMED(通话中)";
     case PJSIP_INV_STATE_DISCONNECTED: return "DISCONNECTED(已结束)";
     default:                           return "UNKNOWN";
+    }
+}
+
+const char *candTypeName(pj_ice_cand_type t) {
+    switch (t) {
+    case PJ_ICE_CAND_TYPE_HOST:    return "host";
+    case PJ_ICE_CAND_TYPE_SRFLX:   return "srflx";
+    case PJ_ICE_CAND_TYPE_PRFLX:   return "prflx";
+    case PJ_ICE_CAND_TYPE_RELAYED: return "relay";
+    default:                       return "?";
+    }
+}
+
+const char *iceStateName(pj_ice_strans_state s) {
+    switch (s) {
+    case PJ_ICE_STRANS_STATE_NULL:        return "未创建";
+    case PJ_ICE_STRANS_STATE_INIT:        return "收集候选";
+    case PJ_ICE_STRANS_STATE_READY:       return "候选就绪";
+    case PJ_ICE_STRANS_STATE_SESS_READY:  return "会话就绪";
+    case PJ_ICE_STRANS_STATE_NEGO:        return "协商中";
+    case PJ_ICE_STRANS_STATE_RUNNING:     return "已连通";
+    case PJ_ICE_STRANS_STATE_FAILED:      return "失败";
+    default:                              return "?";
     }
 }
 
@@ -74,6 +98,11 @@ void SipEngine::start(unsigned port, const std::string &idUri, const std::string
     cfg.uaConfig.userAgent = "PJSIP-QT-Lab/1.0";
     // 关闭静音检测（VAD）：说话/静音期间都按 ptime=20ms 稳定发包，便于抓包观察 RTP 序号与时间戳
     cfg.medConfig.noVad = true;
+    // STUN：用于 NAT 探测及 ICE 的 srflx 候选；解析失败不阻止启动
+    if (!nat_.stunServer.empty()) {
+        cfg.uaConfig.stunServer.push_back(nat_.stunServer);
+        cfg.uaConfig.stunIgnoreFailure = true;
+    }
     ep_.libInit(cfg);
 
     pj::TransportConfig tcfg;
@@ -100,6 +129,22 @@ void SipEngine::start(unsigned port, const std::string &idUri, const std::string
     acfg.videoConfig.autoTransmitOutgoing = true;
     acfg.videoConfig.defaultRenderDevice = PJMEDIA_VID_DEFAULT_RENDER_DEV;
     if (captureDev_ >= 0) acfg.videoConfig.defaultCaptureDevice = captureDev_;
+
+    // NAT 穿透：ICE / TURN（账号级）
+    if (nat_.ice) {
+        acfg.natConfig.iceEnabled = true;
+        if (nat_.iceMaxHostCands >= 0) {
+            acfg.natConfig.iceMaxHostCands = nat_.iceMaxHostCands;
+        }
+        if (!nat_.turnServer.empty()) {
+            acfg.natConfig.turnEnabled = true;
+            acfg.natConfig.turnServer = nat_.turnServer;
+            acfg.natConfig.turnConnType = PJ_TURN_TP_UDP;
+            acfg.natConfig.turnUserName = nat_.turnUser;
+            acfg.natConfig.turnPassword = nat_.turnPass;
+            acfg.natConfig.turnPasswordType = 0;   // 0 = 明文密码
+        }
+    }
     acc_ = std::make_unique<SipAccount>(*this);
     acc_->create(acfg);
 
@@ -108,6 +153,16 @@ void SipEngine::start(unsigned port, const std::string &idUri, const std::string
     std::ostringstream os;
     os << "STARTED|" << idUri << "|" << port;
     notify(os.str());
+
+    if (nat_.ice || !nat_.stunServer.empty() || !nat_.turnServer.empty()) {
+        std::ostringstream ns;
+        ns << "NAT|ICE=" << (nat_.ice ? 1 : 0)
+           << "|STUN=" << nat_.stunServer
+           << "|TURN=" << nat_.turnServer
+           << "|TURNUSER=" << nat_.turnUser
+           << "|HOSTCANDS=" << nat_.iceMaxHostCands;
+        notify(ns.str());
+    }
 }
 
 void SipEngine::shutdown() {
@@ -330,4 +385,34 @@ std::string SipEngine::captureDevDesc() {
         os << "设备 #" << captureDev_;
         return os.str();
     }
+}
+
+// 读取当前通话第一路媒体的 ICE 传输信息，返回如 "relay ↔ relay (已连通)"。
+// 供界面在通话中轮询显示；未启用 ICE 或尚无媒体时返回空串。
+std::string SipEngine::iceInfo() {
+    if (!started_ || !nat_.ice) return std::string();
+    std::lock_guard<std::mutex> g(mu_);
+    for (const auto &kv : calls_) {
+        if (!kv.second) continue;
+        try {
+            pj::CallInfo ci = kv.second->getInfo();
+            if (ci.state == PJSIP_INV_STATE_DISCONNECTED) continue;
+            for (unsigned i = 0; i < ci.media.size(); ++i) {
+                if (ci.media[i].type != PJMEDIA_TYPE_AUDIO) continue;
+                pjmedia_transport_info ti;
+                pjmedia_transport_info_init(&ti);
+                if (pjsua_call_get_med_transport_info(ci.id, i, &ti) != PJ_SUCCESS) continue;
+                auto *ice = static_cast<pjmedia_ice_transport_info *>(
+                    pjmedia_transport_info_get_spc_info(&ti, PJMEDIA_TRANSPORT_TYPE_ICE));
+                if (!ice || !ice->active) continue;
+                std::ostringstream os;
+                os << candTypeName(ice->comp[0].lcand_type) << " ↔ "
+                   << candTypeName(ice->comp[0].rcand_type)
+                   << " (" << iceStateName(ice->sess_state) << ")";
+                return os.str();
+            }
+        } catch (pj::Error &) {
+        }
+    }
+    return std::string();
 }

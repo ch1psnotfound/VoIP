@@ -13,12 +13,13 @@ MainWindow::MainWindow(unsigned port, const QString &idUri, bool autoStart,
                        const QString &autoCall, bool autoAnswer, bool nullAudio,
                        bool videoCall, int videoDev, bool autoPreview,
                        int answerDelayMs, bool autoReject, int hangupAfterMs,
-                       int posX, int posY, QWidget *parent)
+                       int posX, int posY, const NatOptions &nat, QWidget *parent)
     : QMainWindow(parent), autoAnswer_(autoAnswer), nullAudio_(nullAudio),
       autoVideo_(videoCall), autoPreview_(autoPreview), videoDev_(videoDev),
       answerDelayMs_(answerDelayMs), autoReject_(autoReject),
       hangupAfterMs_(hangupAfterMs), autoCallUri_(autoCall) {
 
+    engine_.setNatOptions(nat);
     buildUi();
     if (posX >= 0 && posY >= 0) move(posX, posY);
     portSpin_->setValue(static_cast<int>(port));
@@ -109,6 +110,15 @@ void MainWindow::buildUi() {
     vh->addWidget(videoLabel_, 1);
     root->addWidget(videoBox);
 
+    // ---- NAT 穿透 / 媒体链路 ----
+    auto *natBox = new QGroupBox("NAT 穿透（ICE / STUN / TURN）", this);
+    auto *nh = new QHBoxLayout(natBox);
+    natLabel_ = new QLabel("NAT：未启用（直连）", this);
+    nh->addWidget(natLabel_, 1);
+    iceLabel_ = new QLabel("链路：-", this);
+    nh->addWidget(iceLabel_);
+    root->addWidget(natBox);
+
     // ---- 来电 ----
     auto *inBox = new QGroupBox("来电", this);
     auto *ih = new QHBoxLayout(inBox);
@@ -148,6 +158,17 @@ void MainWindow::buildUi() {
     connect(remoteBtn_, &QPushButton::toggled, this, [this](bool on) {
         engine_.setRemoteVisible(on);
     });
+
+    // 通话中轮询 ICE 传输信息，显示实际选中的候选对（如 relay ↔ relay）
+    auto *iceTimer = new QTimer(this);
+    connect(iceTimer, &QTimer::timeout, this, [this]() {
+        if (!started_) return;
+        const QString info = QString::fromStdString(engine_.iceInfo());
+        if (info.isEmpty()) return;
+        const QString txt = QStringLiteral("链路：%1").arg(info);
+        if (iceLabel_->text() != txt) iceLabel_->setText(txt);
+    });
+    iceTimer->start(500);
 }
 
 void MainWindow::appendLog(const QString &text) {
@@ -340,6 +361,7 @@ void MainWindow::applyEvent(const QString &line) {
             }
             videoLabel_->setText("视频：未接通");
             remoteBtn_->setEnabled(false);
+            iceLabel_->setText("链路：-");
             stateLabel_->setText(QString("状态：空闲  (上次结束: %1 %2)").arg(code).arg(reason));
             setCallControls(activeCallId_ >= 0, incomingCallId_ >= 0);
         } else if (st == PJSIP_INV_STATE_EARLY) {
@@ -375,6 +397,21 @@ void MainWindow::applyEvent(const QString &line) {
         const bool on = f.value(1).toInt() == 1;
         if (previewBtn_->isChecked() != on) previewBtn_->setChecked(on);
         appendLog(on ? "本地预览已打开（独立小窗）" : "本地预览已关闭");
+        return;
+    }
+
+    if (kind == "NAT") {
+        // NAT|ICE=1|STUN=host:port|TURN=host:port|TURNUSER=u|HOSTCANDS=-1
+        const QString ice = f.value(1).section('=', 1);
+        const QString stun = f.value(2).section('=', 1);
+        const QString turn = f.value(3).section('=', 1);
+        const QString host = f.value(5).section('=', 1);
+        QString desc = ice == "1" ? "ICE 启用" : "ICE 未启用";
+        if (!stun.isEmpty()) desc += QString("，STUN %1").arg(stun);
+        if (!turn.isEmpty()) desc += QString("，TURN %1").arg(turn);
+        if (host == "0") desc += "，不发 host 候选（强制中继）";
+        natLabel_->setText("NAT：" + desc);
+        appendLog("NAT 配置：" + desc);
         return;
     }
 
