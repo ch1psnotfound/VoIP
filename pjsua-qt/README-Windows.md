@@ -1,5 +1,9 @@
 # PJSIP-Qt 语音客户端 · Windows 构建与运行说明
 
+> **只想跑起来？不用装任何东西**：直接下载 CI 构建好的免安装包
+> https://github.com/ch1psnotfound/VoIP/releases/latest/download/pjsua-qt-windows-x64.zip
+> 解压后双击 `run-demo.bat`。下面第 2、3 节是从源码自己编译的步骤。
+
 这是实验 3 的版本 1（`pjsua-qt`：PJSIP 2.18 的 pjsua2 C++ API + Qt 6 Widgets 自写界面）。
 源码本身与平台无关（纯 Qt + pjsua2，没有 `#ifdef __APPLE__` 之类），**唯一需要改的只有构建配置**，
 所以我把 `CMakeLists.txt` 拆成了两条链接路线：
